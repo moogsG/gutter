@@ -14,11 +14,16 @@ import Link from "next/link";
 import { MessageSquarePlus, RefreshCw } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { KanbanCardOverlay } from "@/components/journal/KanbanCard";
+import { CustomizeBoardDialog } from "@/components/journal/CustomizeBoardDialog";
 import { KanbanColumn } from "@/components/journal/KanbanColumn";
+import { KanbanSkeleton } from "@/components/journal/KanbanSkeleton";
 import { JournalHeader } from "@/components/journal/JournalHeader";
 import { TaskDetailDrawer } from "@/components/journal/TaskDetailDrawer";
+import {
+  copyKanbanBoardLayout,
+  DEFAULT_KANBAN_BOARD_LAYOUT,
+} from "@/components/journal/kanban-layout";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   type KanbanStatus,
   useGetKanbanBoardTasksQuery,
@@ -27,27 +32,12 @@ import {
 import type { Task } from "@/types";
 import { getJournalDate } from "@/lib/journal-date";
 
-const COLUMNS = [
-  { id: "todo", title: "To Do", accentClass: "bg-muted-foreground", countClass: "bg-muted text-muted-foreground" },
-  { id: "in-progress", title: "In Progress", accentClass: "bg-primary", countClass: "bg-primary/15 text-primary" },
-  { id: "blocked", title: "Blocked", accentClass: "bg-destructive", countClass: "bg-destructive/15 text-destructive" },
-  { id: "done", title: "Done", accentClass: "bg-chart-3", countClass: "bg-chart-3/15 text-chart-3" },
-] satisfies Array<{ id: KanbanStatus; title: string; accentClass: string; countClass: string }>;
-
 const COLUMN_TO_DB_STATUS: Record<KanbanStatus, string> = {
   todo: "open", "in-progress": "in-progress", blocked: "blocked", done: "done",
 };
 
-function KanbanSkeleton() {
-  return <div className="flex gap-4 overflow-x-auto p-6">{COLUMNS.map((column) => (
-    <div key={column.id} className="w-[280px] shrink-0 space-y-3">
-      <Skeleton className="h-5 w-24" /><Skeleton className="h-40 w-full" />
-    </div>
-  ))}</div>;
-}
-
 function findColumn(taskId: string, columns: Record<KanbanStatus, Task[]>): KanbanStatus | null {
-  return COLUMNS.find((column) => columns[column.id].some((task) => task.id === taskId))?.id ?? null;
+  return DEFAULT_KANBAN_BOARD_LAYOUT.columns.find((column) => columns[column.id].some((task) => task.id === taskId))?.id ?? null;
 }
 
 export default function KanbanPage() {
@@ -55,6 +45,7 @@ export default function KanbanPage() {
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [movingTaskId, setMovingTaskId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<string | null>(null);
+  const [layout, setLayout] = useState(() => copyKanbanBoardLayout(DEFAULT_KANBAN_BOARD_LAYOUT));
   const drawerOpenerRef = useRef<HTMLElement | null>(null);
   const boardQuery = useGetKanbanBoardTasksQuery({});
   const [moveTask] = useMoveTaskMutation();
@@ -99,13 +90,13 @@ export default function KanbanPage() {
     if (!event.over) return;
     const source = findColumn(String(event.active.id), columnTasks);
     const overId = String(event.over.id);
-    const target = COLUMNS.some((column) => column.id === overId)
+    const target = layout.columns.some((column) => column.id === overId)
       ? overId as KanbanStatus
       : findColumn(overId, columnTasks);
     if (!source || !target || source === target) return;
     const task = columnTasks[source].find((item) => item.id === event.active.id);
     if (task) void handleMove(task, COLUMN_TO_DB_STATUS[target]);
-  }, [columnTasks, handleMove]);
+  }, [columnTasks, handleMove, layout.columns]);
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
@@ -121,7 +112,10 @@ export default function KanbanPage() {
       />
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
         <div><h1 className="text-lg font-semibold text-foreground">Task board</h1><p className="text-sm text-muted-foreground">All active task work, across capture dates.</p></div>
-        <Button asChild><Link href="/?capture=task"><MessageSquarePlus />Capture task in journal</Link></Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <CustomizeBoardDialog layout={layout} onApply={setLayout} />
+          <Button asChild><Link href="/?capture=task"><MessageSquarePlus />Capture task in journal</Link></Button>
+        </div>
       </div>
       {mutationError ? <div role="alert" className="mx-6 mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"><span>{mutationError}</span><Button variant="ghost" size="xs" onClick={() => setMutationError(null)}>Dismiss</Button></div> : null}
       {boardQuery.isLoading ? <KanbanSkeleton /> : boardQuery.isError ? (
@@ -129,7 +123,7 @@ export default function KanbanPage() {
       ) : (
         <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
           <div className="flex-1 overflow-x-auto overflow-y-hidden"><div className="flex h-full min-w-max gap-4 p-6">
-            {COLUMNS.map((column) => <div key={column.id} className="flex w-[280px] xl:w-[300px]"><KanbanColumn {...column} tasks={columnTasks[column.id]} onOpenTask={handleOpenTask} onMoveTask={handleMove} movingTaskId={movingTaskId} /></div>)}
+            {layout.columns.filter((column) => column.visible).map((column) => <div key={column.id} className="flex w-[280px] xl:w-[300px]"><KanbanColumn {...column} tasks={columnTasks[column.id]} onOpenTask={handleOpenTask} onMoveTask={handleMove} movingTaskId={movingTaskId} /></div>)}
           </div></div>
           <DragOverlay>{activeTask ? <KanbanCardOverlay task={activeTask} /> : null}</DragOverlay>
         </DndContext>
