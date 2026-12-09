@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 interface CustomizeBoardDialogProps {
@@ -27,10 +28,26 @@ interface CustomizeBoardDialogProps {
 export function CustomizeBoardDialog({ layout, onApply }: CustomizeBoardDialogProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => copyKanbanBoardLayout(layout));
+  const [visibilityMessage, setVisibilityMessage] = useState("Choose which columns appear on the board.");
 
   const handleOpenChange = (nextOpen: boolean) => {
-    if (nextOpen) setDraft(copyKanbanBoardLayout(layout));
+    if (nextOpen) {
+      setDraft(copyKanbanBoardLayout(layout));
+      setVisibilityMessage("Choose which columns appear on the board.");
+    }
     setOpen(nextOpen);
+  };
+
+  const handleVisibilityChange = (columnId: string, visible: boolean) => {
+    if (!visible && draft.columns.filter((column) => column.visible).length === 1) {
+      setVisibilityMessage("At least one column must remain visible.");
+      return;
+    }
+
+    setDraft((current) => ({
+      columns: current.columns.map((column) => column.id === columnId ? { ...column, visible } : column),
+    }));
+    setVisibilityMessage("Choose which columns appear on the board.");
   };
 
   const handleApply = () => {
@@ -57,10 +74,21 @@ export function CustomizeBoardDialog({ layout, onApply }: CustomizeBoardDialogPr
                 <span className={cn("size-2 rounded-full", column.accentClass)} />
                 {column.title}
               </span>
-              <span className="text-xs text-muted-foreground">{column.visible ? "Shown" : "Hidden"}</span>
+              <span className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">{column.visible ? "Shown" : "Hidden"}</span>
+                <Switch
+                  aria-describedby="column-visibility-help"
+                  aria-label={`Show ${column.title} column`}
+                  checked={column.visible}
+                  onCheckedChange={(visible) => handleVisibilityChange(column.id, visible)}
+                />
+              </span>
             </li>
           ))}
         </ol>
+        <p id="column-visibility-help" role="status" aria-live="polite" className="text-xs text-muted-foreground">
+          {visibilityMessage}
+        </p>
         <div>
           <Button variant="ghost" onClick={() => setDraft(copyKanbanBoardLayout(DEFAULT_KANBAN_BOARD_LAYOUT))}>
             Reset to defaults
