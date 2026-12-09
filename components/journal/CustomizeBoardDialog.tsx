@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Settings2 } from "lucide-react";
 import { useState } from "react";
 import {
   copyKanbanBoardLayout,
@@ -38,6 +38,16 @@ export function CustomizeBoardDialog({ layout, onApply }: CustomizeBoardDialogPr
     setOpen(false);
   };
 
+  const moveColumn = (index: number, direction: -1 | 1) => {
+    setDraft((current) => {
+      const destination = index + direction;
+      if (destination < 0 || destination >= current.columns.length) return current;
+      const columns = [...current.columns];
+      [columns[index], columns[destination]] = [columns[destination], columns[index]];
+      return { columns };
+    });
+  };
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
@@ -51,13 +61,35 @@ export function CustomizeBoardDialog({ layout, onApply }: CustomizeBoardDialogPr
           </DialogDescription>
         </DialogHeader>
         <ol className="space-y-2" aria-label="Column layout draft">
-          {draft.columns.map((column) => (
+          {draft.columns.map((column, index) => (
             <li key={column.id} className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2">
               <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                 <span className={cn("size-2 rounded-full", column.accentClass)} />
                 {column.title}
               </span>
-              <span className="text-xs text-muted-foreground">{column.visible ? "Shown" : "Hidden"}</span>
+              <span className="flex items-center gap-1">
+                <span className="mr-1 text-xs text-muted-foreground">{column.visible ? "Shown" : "Hidden"}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${column.title} left`}
+                  disabled={index === 0}
+                  onClick={() => moveColumn(index, -1)}
+                >
+                  <ArrowLeft />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${column.title} right`}
+                  disabled={index === draft.columns.length - 1}
+                  onClick={() => moveColumn(index, 1)}
+                >
+                  <ArrowRight />
+                </Button>
+              </span>
             </li>
           ))}
         </ol>
