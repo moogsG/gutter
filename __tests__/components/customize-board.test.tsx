@@ -10,7 +10,13 @@ import {
 } from "@/components/journal/kanban-layout";
 import type { Task } from "@/types";
 
-const { moveTaskMutation } = vi.hoisted(() => ({ moveTaskMutation: vi.fn() }));
+const { boardTasks, moveTaskMutation } = vi.hoisted(() => ({
+  boardTasks: [
+    { id: "task-1", text: "Write release notes", status: "open" },
+    { id: "task-blocked", text: "Waiting on approval", status: "blocked" },
+  ],
+  moveTaskMutation: vi.fn(),
+}));
 
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.ComponentProps<"a">) => <a {...props}>{children}</a> }));
 vi.mock("@dnd-kit/core", () => ({
@@ -47,7 +53,7 @@ vi.mock("@/components/journal/KanbanColumn", () => ({
 }));
 vi.mock("@/store/api/tasksApi", () => ({
   useGetKanbanBoardTasksQuery: () => ({
-    data: [{ id: "task-1", text: "Write release notes", status: "open" }],
+    data: boardTasks,
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
@@ -146,5 +152,57 @@ describe("Customize board", () => {
     await user.click(within(editor).getByRole("button", { name: "Apply" }));
     expect(appliedLayout).toHaveTextContent("To Do, In Progress, Blocked, Done");
     expect(onLayoutAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides and restores a populated column without moving or changing its tasks", async () => {
+    const user = userEvent.setup();
+    moveTaskMutation.mockClear();
+    render(<KanbanPage />);
+
+    expect(screen.getByRole("heading", { name: "Blocked" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Waiting on approval" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    let editor = screen.getByRole("dialog", { name: "Customize board" });
+    const blockedVisibility = within(editor).getByRole("switch", { name: "Show Blocked column" });
+    await user.click(blockedVisibility);
+    expect(blockedVisibility).not.toBeChecked();
+    expect(screen.getByRole("heading", { name: "Blocked", hidden: true })).toBeInTheDocument();
+
+    await user.click(within(editor).getByRole("button", { name: "Apply" }));
+    expect(screen.queryByRole("heading", { name: "Blocked" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Waiting on approval" })).not.toBeInTheDocument();
+    expect(boardTasks.find((task) => task.id === "task-blocked")).toMatchObject({ status: "blocked" });
+    expect(moveTaskMutation).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    editor = screen.getByRole("dialog", { name: "Customize board" });
+    await user.click(within(editor).getByRole("switch", { name: "Show Blocked column" }));
+    await user.click(within(editor).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("heading", { name: "Blocked" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    editor = screen.getByRole("dialog", { name: "Customize board" });
+    await user.click(within(editor).getByRole("switch", { name: "Show Blocked column" }));
+    await user.click(within(editor).getByRole("button", { name: "Apply" }));
+    expect(screen.getByRole("button", { name: "Open Waiting on approval" })).toBeInTheDocument();
+    expect(boardTasks.find((task) => task.id === "task-blocked")).toMatchObject({ status: "blocked" });
+    expect(moveTaskMutation).not.toHaveBeenCalled();
+  });
+
+  it("prevents hiding the last visible column with an accessible explanation", async () => {
+    const user = userEvent.setup();
+    render(<CustomizeBoardDialog layout={DEFAULT_KANBAN_BOARD_LAYOUT} onApply={vi.fn()} />);
+
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    const editor = screen.getByRole("dialog", { name: "Customize board" });
+    const switches = within(editor).getAllByRole("switch");
+    await user.click(switches[0]);
+    await user.click(switches[1]);
+    await user.click(switches[2]);
+    await user.click(switches[3]);
+
+    expect(switches[3]).toBeChecked();
+    expect(within(editor).getByRole("status")).toHaveTextContent("At least one column must remain visible");
   });
 });

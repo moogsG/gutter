@@ -84,3 +84,46 @@ test("capture → all-task board → conversation → status persists", async ({
   await expect(page.getByText("playwright:task-conversation")).toBeVisible();
   await page.screenshot({ path: "test-results/task-conversation.png", fullPage: true });
 });
+
+test("column visibility preserves blocked task identity and status", async ({ page }) => {
+  const title = `Blocked visibility task ${Date.now()}`;
+  const createResponse = await page.request.post("/api/tasks", {
+    data: { action: "add", task: { title, status: "blocked" } },
+  });
+  expect(createResponse.ok()).toBe(true);
+  const createdTask = (await createResponse.json()).task as { id: string; status: string };
+  expect(createdTask.status).toBe("blocked");
+
+  let moveRequests = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/tasks") && request.method() === "POST" && request.postDataJSON()?.action === "move") {
+      moveRequests += 1;
+    }
+  });
+
+  await page.goto("/kanban");
+  await expect(page.getByRole("heading", { name: "Blocked" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Open task: ${title}` })).toBeVisible();
+
+  await page.getByRole("button", { name: "Customize board" }).click();
+  const editor = page.getByRole("dialog", { name: "Customize board" });
+  await editor.getByRole("switch", { name: "Show Blocked column" }).click();
+  await editor.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("heading", { name: "Blocked" })).toBeHidden();
+  await expect(page.getByRole("button", { name: `Open task: ${title}` })).toBeHidden();
+
+  const hiddenTasksResponse = await page.request.get("/api/tasks?status=open,in-progress,blocked,done&limit=500");
+  expect(hiddenTasksResponse.ok()).toBe(true);
+  const hiddenTask = (await hiddenTasksResponse.json()).find((task: { id: string }) => task.id === createdTask.id);
+  expect(hiddenTask).toMatchObject({ id: createdTask.id, status: "blocked" });
+
+  await page.getByRole("button", { name: "Customize board" }).click();
+  await editor.getByRole("switch", { name: "Show Blocked column" }).click();
+  await editor.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("button", { name: `Open task: ${title}` })).toBeVisible();
+
+  const restoredTasksResponse = await page.request.get("/api/tasks?status=open,in-progress,blocked,done&limit=500");
+  const restoredTask = (await restoredTasksResponse.json()).find((task: { id: string }) => task.id === createdTask.id);
+  expect(restoredTask).toMatchObject({ id: createdTask.id, status: "blocked" });
+  expect(moveRequests).toBe(0);
+});
