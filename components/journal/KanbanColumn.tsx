@@ -37,7 +37,7 @@ export function KanbanColumn({
   const taskIds = safeTasks.map((t) => t.id);
 
   return (
-    <div className="flex flex-col min-w-0 flex-1">
+    <div className="flex flex-col min-w-0 flex-1" aria-label={`${title} column`}>
       {/* Column header */}
       <div className="flex items-center justify-between mb-3 px-1">
         <div className="flex items-center gap-2">
@@ -59,6 +59,7 @@ export function KanbanColumn({
       {/* Drop zone */}
       <div
         ref={setNodeRef}
+        aria-label={`${title} tasks`}
         className={cn(
           "flex-1 rounded-xl border border-border/50 bg-muted/30 p-2 space-y-2 min-h-[200px] transition-colors",
           isOver && "border-primary/40 bg-primary/5"

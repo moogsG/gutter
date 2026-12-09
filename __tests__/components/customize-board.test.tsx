@@ -147,4 +147,52 @@ describe("Customize board", () => {
     expect(appliedLayout).toHaveTextContent("To Do, In Progress, Blocked, Done");
     expect(onLayoutAction).toHaveBeenCalledTimes(1);
   });
+
+  it("reorders stable columns from the keyboard without moving tasks or wrapping", async () => {
+    const user = userEvent.setup();
+    moveTaskMutation.mockClear();
+    render(<KanbanPage />);
+
+    const taskSnapshot = [{ id: "task-1", status: "open" }];
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    const editor = screen.getByRole("dialog", { name: "Customize board" });
+
+    expect(within(editor).getByRole("button", { name: "Move To Do left" })).toBeDisabled();
+    expect(within(editor).getByRole("button", { name: "Move Done right" })).toBeDisabled();
+
+    const moveDoneLeft = within(editor).getByRole("button", { name: "Move Done left" });
+    moveDoneLeft.focus();
+    await user.keyboard("{Enter}");
+    expect(within(editor).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "To DoShown",
+      "In ProgressShown",
+      "DoneShown",
+      "BlockedShown",
+    ]);
+
+    await user.keyboard("{Enter}");
+    await user.click(within(editor).getByRole("button", { name: "Cancel" }));
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "To Do",
+      "In Progress",
+      "Blocked",
+      "Done",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "Customize board" }));
+    const reopenedEditor = screen.getByRole("dialog", { name: "Customize board" });
+    const reopenedMoveDoneLeft = within(reopenedEditor).getByRole("button", { name: "Move Done left" });
+    reopenedMoveDoneLeft.focus();
+    await user.keyboard("{Enter}");
+    await user.click(within(reopenedEditor).getByRole("button", { name: "Apply" }));
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      "To Do",
+      "In Progress",
+      "Done",
+      "Blocked",
+    ]);
+    expect(taskSnapshot).toEqual([{ id: "task-1", status: "open" }]);
+    expect(moveTaskMutation).not.toHaveBeenCalled();
+  });
 });
